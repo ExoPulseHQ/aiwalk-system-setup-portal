@@ -5,6 +5,7 @@
 name = "aiwalk-sealed-vm"
 version = "0.3.50"
 edition = "2021"
+license = "AGPL-3.0-only"
 publish = false
 
 [dependencies]

@@ -74,3 +74,25 @@ The phone's git has its own test on a computer (needs the network, uses public G
 `cargo test -p aiwalk-setup --features phone-git phonegit`.
 
 The browser preview shows the phone page with `?os=android`; it refuses every command the phone build does not have.
+
+## Licence
+
+Copyright (C) 2026 aIwalk Co., Ltd. (智意行科技股份有限公司)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be
+useful, but without any warranty; see `LICENSE` for the full text.
+
+A use the AGPL does not allow (keeping changes closed, or building it into a closed product or service) needs a
+commercial licence from aIwalk Co., Ltd. Contributions are accepted under the agreement in `CONTRIBUTING.md`.
+
+Parts that come from other projects keep their own licences, and a commercial licence from aIwalk Co., Ltd. does not
+cover them:
+
+- `desktop/firmware/`: the security-key firmware image built into the app is pico-fido with a small patch, both
+  AGPL-3.0. Its source and build steps are in that folder.
+- MinGit, which the Windows installer carries (`desktop/fetch-tools.sh`): GPL-2.0, from git-for-windows.
+- The MPL-2.0 crates Tauri brings in (cssparser, cssparser-macros, dtoa-short, selectors, option-ext), and
+  `lib/fido2/public_suffix_list.dat`.
+- Everything else under `lib/`, the fonts in `desktop/ui/fonts/`, the icons in `desktop/ui/icons.js` and the crates in
+  `Cargo.lock`: permissive licences, named in their own files.

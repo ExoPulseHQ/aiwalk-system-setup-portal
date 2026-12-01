@@ -2,6 +2,7 @@
 name = "exo-core"
 version = "0.1.0"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "Platform-free logic shared by the desktop and Android apps: access tree from vault_rules.json and org teams"
 
 [dependencies]
