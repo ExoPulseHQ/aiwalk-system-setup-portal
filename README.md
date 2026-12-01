@@ -79,6 +79,9 @@ The browser preview shows the phone page with `?os=android`; it refuses every co
 
 Copyright (C) 2026 aIwalk Co., Ltd. (智意行科技股份有限公司)
 
+The copyright in the parts written by eddLai was assigned to aIwalk Co., Ltd. on 2026-12-01. Other contributors keep
+the copyright in what they contributed and license it to the company under `CONTRIBUTING.md`.
+
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
 Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be
 useful, but without any warranty; see `LICENSE` for the full text.
