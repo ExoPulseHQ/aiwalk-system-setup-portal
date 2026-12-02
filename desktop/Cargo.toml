@@ -2,6 +2,7 @@
 name = "aiwalk-setup"
 version = "0.3.50"
 edition = "2021"
+license = "AGPL-3.0-only"
 description = "aIwalk System Setup, Tauri edition (desktop)"
 
 # the Android app is this crate as a library (src/lib.rs, empty on a computer); computers run src/main.rs
