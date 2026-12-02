@@ -87,7 +87,8 @@ Public License, version 3, as published by the Free Software Foundation. It is d
 useful, but without any warranty; see `LICENSE` for the full text.
 
 A use the AGPL does not allow (keeping changes closed, or building it into a closed product or service) needs a
-commercial licence from aIwalk Co., Ltd. Contributions are accepted under the agreement in `CONTRIBUTING.md`.
+commercial licence from aIwalk Co., Ltd.; write to info@aiwalkcorp.com. Contributions are accepted under the agreement in
+`CONTRIBUTING.md`.
 
 Parts that come from other projects keep their own licences, and a commercial licence from aIwalk Co., Ltd. does not
 cover them:
