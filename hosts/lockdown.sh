@@ -11,7 +11,7 @@
 # Registered machines are the lab hosts in System/vault_rules.json `machines`; their addresses come from
 # Secrets/Compute_Repo_Access_Registry.md §1b. This machine's own address is left out automatically.
 set -euo pipefail
-MACHINES="120.126.83.20 120.126.83.112 120.126.83.1 120.126.83.67 120.126.83.76 120.126.83.143 120.126.83.28"
+MACHINES="120.126.83.20 120.126.83.112 120.126.83.1 120.126.83.67 120.126.83.76 120.126.83.143 120.126.83.28 120.126.83.16"   # .16: goat (added 2026-12-05)
 YES=no; ACCOUNT_ARG=
 for a in "$@"; do case "$a" in --yes) YES=yes ;; -*) echo "unknown option $a"; exit 1 ;; *) ACCOUNT_ARG=$a ;; esac; done
 VNC_USER=${ACCOUNT_ARG:-ntk}
