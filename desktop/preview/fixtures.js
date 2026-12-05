@@ -203,7 +203,7 @@ window.__fixtures = (scenario, os) => {
       return new URLSearchParams(location.search).get("ssh") === "fail"
         ? new Error("No terminal program was found on this computer (looked for x-terminal-emulator, gnome-terminal, konsole, xfce4-terminal, kitty, alacritty, xterm). Copy the command below into a terminal.")
         : `A terminal opened: ssh ${a.user}@${(a.tunnel || "").replace(/^ssh-/, "").split(".")[0]}`; },
-    open_forward: 5911, close_forward: none, open_viewer: none, desktop: ":3", update_host_tools: ok("Host tools updated"),
+    open_forward: 5911, close_forward: none, open_viewer: none, desktop: ":3", update_host_tools: ok("Host tools updated"), send_files: ok("12 files, 31457280 bytes arrived in /data/emg and match"),
     repo_keys: [
       { repo: `${ORG}/trainer`, name: "trainer", used: ["/home/ntk/trainer"], urls: [`git@github-trainer:${ORG}/trainer.git`], key: true, alias: true, routed: true, registered: true, ok: true },
       { repo: `${ORG}/simulator`, name: "simulator", used: ["/home/ntk/trainer (simulator)"], urls: [`git@github.com:${ORG}/simulator.git`], key: false, alias: false, routed: false, registered: false, ok: false },

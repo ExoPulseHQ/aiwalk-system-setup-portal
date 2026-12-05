@@ -1,5 +1,5 @@
 """Builds a throwaway origin and clone, then checks every state `exo code status` reports. Run: python3 hosts/test_exo.py"""
-import json, os, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -68,3 +68,62 @@ with tempfile.TemporaryDirectory() as t:
     assert not X("pull", f"{t}/proj-new")["ok"]                       # only the main copy brings in updates
     r = X("pull", repo); assert r["ok"] and r["from"] != r["to"], r
     print("exo code status: ok")
+
+    # exo send: two home folders stand for the two machines, and a real sshd on this computer is the second one's door
+    import getpass, shutil, socket, time
+    if not (os.path.exists("/usr/sbin/sshd") and shutil.which("rrsync")):
+        print("exo send: skipped (needs sshd and rrsync here)"); sys.exit(0)
+    A, B, me = f"{t}/a", f"{t}/b", getpass.getuser()
+    for h in (A, B):
+        os.makedirs(f"{h}/.local/bin"); os.symlink(f"{HERE}/exo", f"{h}/.local/bin/exo")
+    with socket.socket() as k:
+        k.bind(("127.0.0.1", 0)); port = k.getsockname()[1]
+    sh(t, "ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-f", f"{t}/hostkey")
+    open(f"{t}/sshd", "w").write(f"Port {port}\nListenAddress 127.0.0.1\nHostKey {t}/hostkey\nAuthorizedKeysFile {B}/.ssh/authorized_keys\nStrictModes no\nUsePAM no\nPasswordAuthentication no\nPidFile {t}/pid\n")
+    ask = f"{t}/ask"; open(ask, "w").write(f'#!/bin/sh\nHOME={t}/${{1#*@}} exec sh -c "$2"\n'); os.chmod(ask, 0o755)   # "sign in" to a machine: its home folder
+    E = {"EXO_SEND_SSH": ask, "EXO_SEND_ADDR": "127.0.0.1", "EXO_SEND_PORT": str(port), "EXO_SEND_HOSTKEY": " ".join(open(f"{t}/hostkey.pub").read().split()[:2]), "USER": me}
+    S = lambda *a, **e: json.loads(subprocess.run([sys.executable, f"{HERE}/exo", *a], capture_output=True, text=True, env={**os.environ, **E, **e}).stdout)
+    os.makedirs(f"{A}/day/cam1"); open(f"{A}/day/cam1/a.bin", "wb").write(os.urandom(4096)); open(f"{A}/day/notes.txt", "w").write("n")
+    os.makedirs(f"{B}/.ssh"); other = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOtherPersonsKeyStaysWhereItIs someone"
+    gone = f'restrict,expiry-time="200001010000",command="x" ssh-ed25519 AAAA exo-send-{"0" * 16}'
+    open(f"{B}/.ssh/authorized_keys", "w").write(f"{other}\n{gone}\n")
+    d = subprocess.Popen(["/usr/sbin/sshd", "-D", "-e", "-f", f"{t}/sshd"], stderr=subprocess.DEVNULL)
+    try:
+        for _ in range(50):
+            try:
+                socket.create_connection(("127.0.0.1", port), 0.2).close(); break
+            except OSError:
+                time.sleep(0.1)
+        r = S("send", "ntk@a:~/day", "ntk@b:in/")
+        assert r["ok"] and r["files"] == 2 and r["bytes"] == 4097 and r["to"] == f"ntk@b:{B}/in" and r["checked"], r
+        assert open(f"{B}/in/day/cam1/a.bin", "rb").read() == open(f"{A}/day/cam1/a.bin", "rb").read()
+        assert open(f"{B}/.ssh/authorized_keys").read() == other + "\n"          # ours gone, the expired one too, the other person's untouched
+        assert os.listdir(f"{A}/.local/state/exo/send") == [] and json.loads(open(f"{A}/.local/state/exo/send.log").read())["files"] == 2
+        # the key by hand: it writes into DEST and does nothing else
+        o = S("send-offer", HOME=A); b = S("send-accept", "--id", o["id"], "--pub", o["pub"], "--from", "127.0.0.1", "--dest", "in", HOME=B); assert b["ok"], b
+        ssh = ["ssh", "-F", "/dev/null", "-i", f"{A}/.local/state/exo/send/{o['id']}", "-o", "IdentitiesOnly=yes", "-o", "IdentityAgent=none", "-o", "BatchMode=yes", "-o", "StrictHostKeyChecking=no", "-o", "UserKnownHostsFile=/dev/null", "-p", str(port)]
+        assert subprocess.run([*ssh, f"{me}@127.0.0.1", "id"], capture_output=True).returncode != 0                                  # no shell, no command
+        assert subprocess.run(["rsync", "-a", "-e", " ".join(ssh), f"{me}@127.0.0.1:day", f"{t}/stolen"], capture_output=True).returncode != 0 and not os.path.exists(f"{t}/stolen")   # nothing read back
+        assert subprocess.run(["rsync", "-a", "-e", " ".join(ssh), f"{A}/day/notes.txt", f"{me}@127.0.0.1:../.ssh/x"], capture_output=True).returncode != 0 and not os.path.exists(f"{B}/.ssh/x")   # nothing outside DEST
+        assert subprocess.run(["rsync", "-a", "-e", " ".join(ssh), f"{A}/day/notes.txt", f"{me}@127.0.0.1:hand.txt"], capture_output=True).returncode == 0 and os.path.exists(f"{B}/in/hand.txt")
+        # a different machine answering at that address is refused; a key from another address is refused; an expired one too
+        r = S("send-run", f"{A}/day", "--id", o["id"], "--to", f"{me}@127.0.0.1", "--hostkey", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIWrongHostKeyWrongHostKeyWrongHostKeyWrongHos", HOME=A); assert not r["ok"], r
+        assert not os.path.exists(f"{A}/.local/state/exo/send/{o['id']}")           # and the key is forgotten even so
+        o = S("send-offer", HOME=A); S("send-accept", "--id", o["id"], "--pub", o["pub"], "--from", "10.9.9.9", "--dest", "in", HOME=B)
+        assert not S("send-run", f"{A}/day", "--id", o["id"], "--to", f"{me}@127.0.0.1", "--hostkey", E["EXO_SEND_HOSTKEY"], HOME=A)["ok"]
+        o = S("send-offer", HOME=A); S("send-accept", "--id", o["id"], "--pub", o["pub"], "--from", "127.0.0.1", "--dest", "in", HOME=B)
+        k = open(f"{B}/.ssh/authorized_keys").read(); open(f"{B}/.ssh/authorized_keys", "w").write(re.sub(r'expiry-time="\d+"', 'expiry-time="200001010000"', k))
+        assert not S("send-run", f"{A}/day", "--id", o["id"], "--to", f"{me}@127.0.0.1", "--hostkey", E["EXO_SEND_HOSTKEY"], HOME=A)["ok"]
+        S("send-done", "--id", o["id"], HOME=B); assert open(f"{B}/.ssh/authorized_keys").read() == other + "\n"
+        # what it will not do
+        for bad in (".", "..", "/", ".ssh/in", ".config/x", 'a"b'):
+            o = S("send-offer", HOME=A); r = S("send-accept", "--id", o["id"], "--pub", o["pub"], "--from", "127.0.0.1", "--dest", bad, HOME=B); assert not r["ok"], (bad, r)
+        assert not S("send-accept", "--id", o["id"], "--pub", o["pub"] + ' x', "--from", "127.0.0.1", "--dest", "in", HOME=B)["ok"]
+        assert not S("send-accept", "--id", o["id"], "--pub", o["pub"], "--from", "*", "--dest", "in", HOME=B)["ok"]
+        open(f"{A}/day/.env", "w").write("s")
+        r = S("send", "ntk@a:~/day", "ntk@b:in/"); assert not r["ok"] and ".env" in r["error"], r
+        assert open(f"{B}/.ssh/authorized_keys").read() == other + "\n"          # a refused send leaves nothing behind either
+        assert not S("send", "ntk@a:-x", "ntk@b:in/")["ok"] and not S("send", "ntk@a:~/day", "ntk@b:-x")["ok"]
+    finally:
+        d.terminate()
+    print("exo send: ok")
