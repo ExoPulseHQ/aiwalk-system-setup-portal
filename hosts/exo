@@ -7,6 +7,7 @@
     exo code push WORKTREE
     exo code pull WORKTREE        (the main copy, on the trunk: fast-forward only, then its submodules to the commits it pins)
     exo code finish WORKTREE      (merged and clean: removes the worktree and its branch)
+    exo send ACCOUNT@MACHINE:PATH ACCOUNT@MACHINE:DEST [--minutes 60]   (run on your own computer: a folder or file from one team machine straight to another)
 
 `status` prints one JSON object describing every git repo in this account: its worktrees, what is changed or unpushed in each,
 how far `main` is behind GitHub, and the branches that have no worktree. It only reads; nothing is changed except
@@ -14,13 +15,21 @@ how far `main` is behind GitHub, and the branches that have no worktree. It only
 `--repos` keeps those whose GitHub repo has one of these names (any owner, so a repo not yet moved into the org still counts).
 The other commands change one worktree and print {"ok": true, ...}; each checks its own rules (never commit or push the
 trunk, never finish a worktree with work not in git) instead of trusting the caller, and refuses with {"ok": false, "error"}.
+`send` runs on the person's own computer and has the first machine copy to the second with rsync over the team's own network,
+so a day of recordings does not go out through Cloudflare and back. The person signs in to both machines the usual way (through
+Cloudflare, as themselves) and sets up a key for this one transfer: the first machine makes it, the second lets it in from the
+first machine's address only, only to write into DEST, and only until it expires (--minutes); both forget it when the transfer
+ends. Whoever may sign in to both machines may send; nobody else can. No agent is forwarded and no machine keeps a key for
+another. It refuses a folder that holds a login token or key, checks every file again by checksum once it has arrived, and
+adds one line to ~/.local/state/exo/send.log on the first machine. The four steps it runs on the machines are `exo send-offer`,
+`send-accept`, `send-run` and `send-done`.
 The plugin runs it over ssh; a person can run it too. Design: vault Project_Management/Code_Repo_Sync_PR_Plugin_Design_Summary.md
 """
-import argparse, json, os, re, socket, subprocess, sys
+import argparse, glob, ipaddress, json, os, re, secrets, shlex, shutil, socket, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-VERSION = "3"   # raise by hand when a change here should reach the machines; the app's Machines page compares it
+VERSION = "5"   # raise by hand when a change here should reach the machines; the app's Machines page compares it
 FETCH_TIMEOUT = 15   # seconds per repo; a slow GitHub must not hold the page
 
 
@@ -224,7 +233,197 @@ def act(cmd, a):
         return {"branch": b, "removed": top}
 
 
+SEND_ID = re.compile(r"[0-9a-f]{16}")
+SEND_PUB = re.compile(r"ssh-ed25519 [A-Za-z0-9+/]+=*")
+SEND_HOSTKEY = re.compile(r"(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa) [A-Za-z0-9+/]+=*")
+SEND_END = re.compile(r'expiry-time="(\d{12})".* exo-send-[0-9a-f]{16}$')
+
+
+def send_dir():
+    d = os.path.expanduser("~/.local/state/exo/send")
+    os.makedirs(d, mode=0o700, exist_ok=True)
+    return d
+
+
+def send_address():
+    """This machine's address on the network the machines share.
+    ponytail: the address it uses towards the internet, which is the campus one on every machine today; a team on a
+    private network of its own needs the address chosen per pair of machines. EXO_SEND_ADDR: the test sets it."""
+    if os.environ.get("EXO_SEND_ADDR"):
+        return os.environ["EXO_SEND_ADDR"]
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("192.0.2.1", 9))   # nothing is sent: this only asks the kernel which address it would use
+        return s.getsockname()[0]
+
+
+def send_keys(keep, add=None):
+    """Rewrite ~/.ssh/authorized_keys: every line that is not ours stays as it is; ours stay while keep(line) holds."""
+    ssh = os.path.expanduser("~/.ssh")
+    os.makedirs(ssh, mode=0o700, exist_ok=True)
+    path = os.path.realpath(os.path.join(ssh, "authorized_keys"))   # realpath: a linked file is rewritten where it lives
+    old = open(path).read() if os.path.exists(path) else ""
+    lines = [l for l in old.splitlines() if not re.search(r" exo-send-[0-9a-f]{16}$", l) or keep(l)]
+    new = "\n".join(lines + ([add] if add else [])) + "\n" if lines or add else ""
+    if new != old:
+        tmp = f"{path}.exo-{os.getpid()}"
+        with open(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            f.write(new)
+        os.replace(tmp, path)
+
+
+def send_live(line):
+    m = SEND_END.search(line)
+    return bool(m) and m.group(1) > datetime.now().strftime("%Y%m%d%H%M")
+
+
+def send_offer(a):
+    """First machine: a key for one transfer. The private half never leaves this machine."""
+    i = secrets.token_hex(8)
+    key = os.path.join(send_dir(), i)
+    r = subprocess.run(["ssh-keygen", "-q", "-t", "ed25519", "-N", "", "-C", f"exo-send-{i}", "-f", key], capture_output=True, text=True)
+    if r.returncode:
+        raise Refuse(r.stderr.strip() or "ssh-keygen failed")
+    return {"id": i, "pub": " ".join(open(key + ".pub").read().split()[:2]), "address": send_address()}
+
+
+def send_accept(a):
+    """Second machine: let that key in from the first machine's address, to write into DEST only, until it expires."""
+    if not SEND_ID.fullmatch(a.id) or not SEND_PUB.fullmatch(a.pub) or not 1 <= a.minutes <= 1440:
+        raise Refuse("send-accept: bad id, key or minutes")
+    try:
+        frm = str(ipaddress.IPv4Address(a.frm))
+    except ValueError:
+        raise Refuse(f"{a.frm} is not an address")
+    home = os.path.realpath(os.path.expanduser("~"))
+    d = os.path.realpath(os.path.join(home, os.path.expanduser(a.dest)))
+    inside = os.path.relpath(d, home)
+    # the key can write anything below DEST: the home folder itself, or a hidden folder in it (.ssh, .config, .local),
+    # would let it change how this account signs in or what it runs
+    if d == "/" or (home + os.sep).startswith(d.rstrip(os.sep) + os.sep) or (not inside.startswith("..") and inside.startswith(".")):
+        raise Refuse(f"{a.dest} is the home folder or a hidden folder in it: name a data folder")
+    if re.search(r'["\\\n\r]', d):
+        raise Refuse(f"{a.dest} has a quote or backslash in its name")
+    rr = shutil.which("rrsync")
+    if not rr:
+        raise Refuse("rrsync is not installed here (it comes with rsync 3.2.4 and later): sudo apt install rsync")
+    os.makedirs(d, exist_ok=True)
+    end = (datetime.now() + timedelta(minutes=a.minutes)).strftime("%Y%m%d%H%M")   # sshd reads it in this machine's own time
+    send_keys(send_live, f'restrict,from="{frm}",expiry-time="{end}",command="{rr} -wo {shlex.quote(d)}" {a.pub} exo-send-{a.id}')
+    hk = os.environ.get("EXO_SEND_HOSTKEY") or next((" ".join(open(f).read().split()[:2]) for f in sorted(glob.glob("/etc/ssh/ssh_host_*_key.pub"), key=lambda f: "ed25519" not in f)), "")
+    if not SEND_HOSTKEY.fullmatch(hk):
+        raise Refuse("this machine's ssh host key could not be read")
+    return {"account": os.environ.get("USER") or os.path.basename(home), "address": send_address(), "hostkey": hk, "dest": d, "until": end}
+
+
+def send_run(a):
+    """First machine: copy, check, write the log line, and forget the key whatever happened."""
+    m = re.fullmatch(r"([a-z_][a-z0-9_-]*)@(\d+\.\d+\.\d+\.\d+)", a.to)
+    if not SEND_ID.fullmatch(a.id) or not m or not SEND_HOSTKEY.fullmatch(a.hostkey):
+        raise Refuse("send-run: bad id, destination or host key")
+    key = os.path.join(send_dir(), a.id)
+    try:
+        if not os.path.exists(key):
+            raise Refuse("no key for this transfer here: it starts with send-offer")
+        src = os.path.abspath(os.path.expanduser(a.path))
+        if not os.path.exists(src):
+            raise Refuse(f"{src} is not here")
+        names = [src] if os.path.isfile(src) else [os.path.join(r, f) for r, _, fs in os.walk(src) for f in fs]
+        bad = [f for f in names if SECRET.search(f)]
+        if bad:
+            raise Refuse(f"looks like a login token or key, not sent: {', '.join(bad[:5])}{' ...' if len(bad) > 5 else ''}")
+        # the other machine is the one that answered send-accept or nobody: its host key came through Cloudflare, and only
+        # that key is accepted. This account's own ssh settings, keys and agent are left out.
+        with open(key + ".known", "w") as f:
+            f.write(f"exo-send {a.hostkey}\n")
+        rsh = (f"ssh -F /dev/null -i {shlex.quote(key)} -o IdentitiesOnly=yes -o IdentityAgent=none -o BatchMode=yes -o ConnectTimeout=10 -o HostKeyAlias=exo-send"
+               f" -o UserKnownHostsFile={shlex.quote(key + '.known')} -o GlobalKnownHostsFile=/dev/null -o StrictHostKeyChecking=yes -p {int(os.environ.get('EXO_SEND_PORT', 22))}")
+        what = src.rstrip("/") if os.path.isdir(src) else src
+        base = ["rsync", "-a", "--partial", "-e", rsh]
+        r = subprocess.run([*base, "--stats", "--no-human-readable", "--", what, f"{a.to}:."], capture_output=True, text=True, env={**os.environ, "LC_ALL": "C"})
+        if r.returncode:
+            why = ((r.stderr or r.stdout).strip().splitlines() or ["rsync failed"])[0]   # the first line is ssh's own reason
+            raise Refuse(why + (": the other machine's firewall may not list this machine's address (lockdown.sh there)" if "timed out" in why else ""))
+        n = lambda label: int((re.search(label + r": ([\d,]+)", r.stdout) or [0, "0"])[1].replace(",", ""))
+        # again, comparing whole-file checksums on both sides and changing nothing: anything listed did not arrive as it left
+        c = subprocess.run([*base, "--checksum", "--dry-run", "--out-format=%n", "--", what, f"{a.to}:."], capture_output=True, text=True)
+        differ = [l for l in c.stdout.splitlines() if l and not l.endswith("/")]
+        if c.returncode or differ:
+            raise Refuse(f"sent, but the check afterwards failed: {', '.join(differ[:5]) or (c.stderr.strip().splitlines() or ['rsync failed'])[-1]}")
+        out = {"from": f"{socket.gethostname()}:{src}", "to": a.to, "files": n("Number of regular files transferred"), "bytes": n("Total transferred file size"), "checked": True}
+        # who asked is in sshd's own log on both machines (the Cloudflare sign-in names them); this account is shared, so a name here would only be a claim
+        log = os.path.expanduser("~/.local/state/exo/send.log")
+        with open(log, "a") as f:
+            f.write(json.dumps({"at": datetime.now(timezone.utc).isoformat(timespec="seconds"), "id": a.id, **out}, ensure_ascii=False) + "\n")
+        return out
+    finally:
+        send_done(a)
+
+
+def send_done(a):
+    """Either machine: forget this transfer's key (and any of ours that has expired)."""
+    if not SEND_ID.fullmatch(a.id):
+        raise Refuse("send-done: bad id")
+    for ext in ("", ".pub", ".known"):
+        try:
+            os.remove(os.path.join(send_dir(), a.id + ext))
+        except FileNotFoundError:
+            pass
+    if os.path.exists(os.path.expanduser("~/.ssh/authorized_keys")):
+        send_keys(lambda l: send_live(l) and not l.endswith(f" exo-send-{a.id}"))
+    return {}
+
+
+def send(a):
+    """The person's own computer: the four steps, each over their usual sign-in to that machine."""
+    spec = re.compile(r"([a-z_][a-z0-9_-]*@[a-z][a-z0-9-]*):([^-].*)")
+    s, d = spec.fullmatch(a.path), spec.fullmatch(a.dest)
+    if not s or not d:
+        raise Refuse("say it as ACCOUNT@MACHINE:PATH ACCOUNT@MACHINE:DEST, e.g. ntkcap-kuo@goat:~/emg_data/S02 ntkcap-liu@rabbit:emg_data/")
+
+    def ask(host, *args):   # EXO_SEND_SSH: the test puts its own stand-in here
+        r = subprocess.run([*shlex.split(os.environ.get("EXO_SEND_SSH") or "ssh -o BatchMode=yes -o ConnectTimeout=20"), host, "~/.local/bin/exo " + " ".join(shlex.quote(x) for x in args)], capture_output=True, text=True)
+        try:
+            j = json.loads(r.stdout)
+        except ValueError:
+            raise Refuse(f"{host}: {(r.stderr.strip().splitlines() or ['no answer'])[-1]}{' (exo there is older than this one: Update host tools on the Machines page)' if r.returncode == 2 else ''}")
+        if not j.get("ok"):
+            raise Refuse(f"{host}: {j.get('error')}")
+        return j
+
+    o = ask(s.group(1), "send-offer")
+    try:
+        b = ask(d.group(1), "send-accept", "--id", o["id"], "--pub", o["pub"], "--from", o["address"], "--dest", d.group(2), "--minutes", str(a.minutes))
+        r = ask(s.group(1), "send-run", s.group(2), "--id", o["id"], "--to", f"{b['account']}@{b['address']}", "--hostkey", b["hostkey"])
+        return {**{k: r[k] for k in ("from", "files", "bytes", "checked")}, "to": f"{d.group(1)}:{b['dest']}"}
+    finally:
+        for h in (s.group(1), d.group(1)):
+            for last in (False, True):   # the sign-in through Cloudflare drops now and then: once more before giving up
+                try:
+                    ask(h, "send-done", "--id", o["id"]); break
+                except Refuse as e:
+                    if last:
+                        print(f"could not clear the key on {h} (it stops working when it expires, and the next send clears it): {e}", file=sys.stderr)
+
+
 def main(argv):
+    steps = {"send": send, "send-offer": send_offer, "send-accept": send_accept, "send-run": send_run, "send-done": send_done}
+    if argv[:1] and argv[0] in steps:
+        p = argparse.ArgumentParser(prog=f"exo {argv[0]}")
+        if argv[0] in ("send", "send-run"):
+            p.add_argument("path")
+        if argv[0] == "send":
+            p.add_argument("dest"); p.add_argument("--minutes", type=int, default=60)
+        if argv[0] != "send" and argv[0] != "send-offer":
+            p.add_argument("--id", required=True)
+        if argv[0] == "send-accept":
+            p.add_argument("--pub", required=True); p.add_argument("--from", dest="frm", required=True)
+            p.add_argument("--dest", required=True); p.add_argument("--minutes", type=int, default=60)
+        if argv[0] == "send-run":
+            p.add_argument("--to", required=True); p.add_argument("--hostkey", required=True)
+        try:
+            print(json.dumps({"ok": True, **steps[argv[0]](p.parse_args(argv[1:]))}, ensure_ascii=False)); return 0
+        except (Refuse, subprocess.TimeoutExpired) as e:
+            print(json.dumps({"ok": False, "error": str(e)}, ensure_ascii=False)); return 1
     if argv[:1] != ["code"] or len(argv) < 2:
         print(__doc__.strip(), file=sys.stderr); return 2
     if argv[1] != "status":

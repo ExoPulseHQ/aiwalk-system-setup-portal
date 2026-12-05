@@ -980,6 +980,7 @@ function machinesSection(machines, org, user, guest) {
       if (guest && !sshAcct[host]) sshAcct[host] = ((s.desktops || []).find(d => d.kind !== "rdp") || {}).user || null;
       if (sshRows[host]) { specs[host].append(sshRows[host]); paintSsh(host); }
       if (s.host_tools && !onPhone()) specs[host].append(hostTools(byHost[host], s.host_tools));
+      if (sshAcct[host] && !onPhone() && hosts.some(x => x.host !== host && x.tunnel && sshAcct[x.host])) specs[host].append(sendFiles(byHost[host]));
       if (owner && !onPhone()) specs[host].append(repoKeys(byHost[host]));
       // shown with no desktop running too (a machine just restarted has none), or there is nowhere to start the first
       // one from; a guest whose account on the machine is not known yet cannot start one, so sees the row only once one runs
@@ -1008,6 +1009,27 @@ function machinesSection(machines, org, user, guest) {
       };
       r.append(b, msg);
     }
+    return r;
+  }
+  // A folder from this machine straight to another over the team's own network (send.rs): the files do not come out
+  // through Cloudflare and back. Asked in a dialog, since the card is redrawn every 15 s and would empty a field.
+  function sendFiles(m) {
+    const r = el("div", "row"), b = iconButton("arrow-up-from-line", "Send files", "small ghost", true);
+    r.append(el("span", null, "Send a folder to another machine"), b);
+    b.onclick = async e => {
+      e.stopPropagation();
+      const box = el("div", "invite"), path = el("input"), dest = el("input"), to = el("select");
+      const field = (label, input) => { const f = el("label", "field"); f.append(el("span", "label", label), input); return f; };
+      [path, dest].forEach(i => { i.autocomplete = "off"; i.spellcheck = false; });
+      path.placeholder = "~/emg_data/S02"; dest.placeholder = "emg_data/";
+      hosts.filter(x => x.host !== m.host && x.tunnel && sshAcct[x.host]).forEach(x => to.append(new Option(x.host, x.host)));
+      box.append(field(`Folder or file on ${m.host}`, path), field("To", to), field("Into this folder there", dest));
+      if (await ask(`Send files from ${m.host}`, `${m.host} copies them straight to the other machine, not through this computer. The other machine lets ${m.host} write into that one folder for this transfer only. Every file is compared after it arrives.`,
+        [["cancel", "Cancel"], ["ok", "Send", true]], box) !== "ok" || !path.value.trim() || !dest.value.trim()) return;
+      const t = byHost[to.value];
+      try { toast(await working(b, "Sending", () => invoke("send_files", { fromTunnel: m.tunnel, fromUser: sshAcct[m.host], path: path.value, toTunnel: t.tunnel, toUser: sshAcct[t.host], dest: dest.value }))); }
+      catch (err) { toast(String(err)); }
+    };
     return r;
   }
   // Each team repo a machine uses (a submodule's too) has a key of its own, so the shared account fetches and pushes as

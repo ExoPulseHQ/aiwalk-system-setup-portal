@@ -34,9 +34,38 @@ to the outside; if it is not running, nobody reaches the machine and someone has
 - `exo-desktop`: start, list and stop VNC desktops.
 - `exo-term`: terminal sessions that outlive the connection (`aiwalk-setup ssh --session`).
 - `exo`: the vault plugin's Sync code page: the repos on the machine, their worktrees, commit and push.
+  `exo send` has one team machine copy a folder straight to another over the team's own network (below).
 
 Each has a `VERSION`; the app's Machines page compares it with its own copy and offers **Update host tools**.
 `test_exo.py` checks `exo`.
+
+## Sending files from one machine to another
+
+The first machine copies to the second with rsync directly, so the files do not go out through Cloudflare and back.
+It is asked for from the person's own computer: **Send files** on a machine's card in the app's Machines page, or
+
+```
+aiwalk-setup --send goat:~/emg_data/data/S02_x rabbit:emg_data/data/     # [account@]MACHINE:PATH, then where it goes
+```
+
+The app carries `exo` and runs its part on both machines, so their installed host tools need not be current. With
+plain OpenSSH and Python instead of the app: `python3 hosts/exo send ACCOUNT@MACHINE:PATH ACCOUNT@MACHINE:DEST`.
+
+It signs in to both machines the usual way (through Cloudflare, as the person) and sets up a key for this one transfer:
+
+1. `send-offer` on the first machine makes the key. The private half stays there.
+2. `send-accept` on the second adds one line to `~/.ssh/authorized_keys`: that key, from the first machine's address
+   only, to write into DEST only (`rrsync -wo`), until it expires (`--minutes`, 60 unless said). It answers with its
+   address and host key.
+3. `send-run` on the first machine copies, accepting only that host key, and compares every file by checksum.
+4. `send-done` on both removes the key and the line, whether the copy worked or not.
+
+Whoever may sign in to both machines may send. No agent is forwarded, no machine keeps a key for another, and the
+address is never typed. DEST may not be the home folder or a hidden folder in it. A folder that holds a login token or
+key is refused. The first machine adds a line (id, from, to, files, bytes) to `~/.local/state/exo/send.log`; who asked
+is in sshd's log on both machines. A copy that outlasts the key keeps running; starting it again needs a new send.
+The second machine needs `rrsync` (it comes with rsync 3.2.4 and later), and its
+firewall must let the sending machine reach port 22: `lockdown.sh` on both.
 
 ## Checking a machine after a restart
 
