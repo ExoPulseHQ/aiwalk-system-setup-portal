@@ -20,6 +20,9 @@
   },
   "bundle": {
     "active": true,
+    "publisher": "aIwalk Co., Ltd.",
+    "copyright": "Copyright (C) 2026 aIwalk Co., Ltd.",
+    "license": "AGPL-3.0-only",
     "targets": "all",
     "icon": [
       "icons/32x32.png",

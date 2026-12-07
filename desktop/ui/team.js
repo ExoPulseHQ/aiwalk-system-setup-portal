@@ -2173,11 +2173,14 @@ async function phoneVersion() {
   document.querySelector("main").append(ver);
   const u = await invoke("update_state").catch(() => null);
   if (!u) return;
-  ver.replaceChildren(`Version ${u.current}`);
+  // the rail's copyright line is not on a phone's bar of tabs: it sits under the version, last
+  const legal = el("button", "small ghost", "© 2026 aIwalk Co., Ltd."); legal.onclick = showLegal;
+  const foot = el("div"); foot.append(legal);
+  ver.replaceChildren(`Version ${u.current}`, foot);
   if (!u.newer) return;
   const b = el("button", "small", `Get ${u.latest}`);
   b.onclick = () => invoke("open_release", { tag: u.latest }).catch(e => toast(String(e)));
-  ver.append(`. ${u.latest} is out. `, b, el("div", "sub", "The browser downloads it; open the download and Android installs it over this one. Nothing on the phone is lost."));
+  foot.before(`. ${u.latest} is out. `, b, el("div", "sub", "The browser downloads it; open the download and Android installs it over this one. Nothing on the phone is lost."));
 }
 
 let lastTeam = null;
