@@ -97,6 +97,10 @@ nav button:hover { background: rgba(255, 255, 255, .05); }
 nav button.on { background: var(--purple); color: var(--on-purple); font-weight: 500; }
 nav button.on .os { color: inherit; opacity: .8; }
 nav .gap { flex: 1; }
+/* the copyright line: who holds it, and the way in to the licence; quiet, it is not a page */
+nav button.legal { height: 28px; font-size: var(--fs-xs); color: var(--rail-muted); }
+nav button.legal .icon { width: 14px; height: 14px; }
+nav button.legal:hover { color: var(--rail-ink); }
 nav #ver { padding: var(--s3) var(--s3) 0; font-size: var(--fs-xs); color: var(--rail-muted); font-family: var(--mono); }
 /* the update offer is not this page's primary action: an outline in the rail */
 nav button.update { color: var(--rail-ink); font-weight: 500; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .18); margin-top: var(--s2); }
@@ -501,6 +505,8 @@ nav .app .word { background-image: var(--fx-ink-rail); filter: var(--fx-glow); }
   nav button { font-size: 0; justify-content: center; padding: 0; gap: 0; }
   nav button .os { display: none; }
   nav button .icon { width: 20px; height: 20px; }
+  nav button.legal { font-size: 0; height: 36px; }
+  nav button.legal .icon { width: 18px; height: 18px; }
   .page { padding: var(--s6) var(--s4) var(--s10) calc(var(--s4) + 30px); }
   #toast { left: calc(50% + 28px); }
 }
@@ -513,7 +519,7 @@ nav .app .word { background-image: var(--fx-ink-rail); filter: var(--fx-glow); }
 html.phone body { flex-direction: column; height: 100dvh; padding-top: max(env(safe-area-inset-top, 0px), 36px); box-sizing: border-box; }
 html.phone nav { order: 2; width: auto; flex-direction: row; align-items: stretch; gap: 2px;
   padding: 6px var(--s2) max(env(safe-area-inset-bottom, 0px), 10px); box-shadow: inset 0 1px 0 var(--rail-edge); }
-html.phone nav .app, html.phone nav .gap, html.phone nav #ver, html.phone nav button.linux { display: none; }
+html.phone nav .app, html.phone nav .gap, html.phone nav #ver, html.phone nav button.linux, html.phone nav button.legal { display: none; }
 /* the version, moved under the pages on a phone (team.js phoneVersion) */
 html.phone main > #ver { padding: var(--s6) var(--s4) var(--s8); font-family: inherit; font-size: var(--fs-s); color: var(--muted); }
 html.phone main > #ver button { margin: var(--s2) 0; }
@@ -547,7 +553,10 @@ dialog.sheet[open] { display: flex; flex-direction: column; width: min(860px, ca
 dialog.sheet > h3 { display: flex; align-items: center; justify-content: space-between; gap: var(--s3); margin: 0; padding: var(--s4) var(--s4) 0 var(--s6); }
 dialog.sheet > p { padding: 0 var(--s6); color: var(--muted); font-size: var(--fs-s); }
 dialog.sheet > p:empty { display: none; }
-dialog.sheet > .getfile, dialog.sheet > .syncv { flex: 1 1 auto; min-height: 0; padding: var(--s3) var(--s6) 0; }
+dialog.sheet > .getfile, dialog.sheet > .syncv, dialog.sheet > .legalv { flex: 1 1 auto; min-height: 0; padding: var(--s3) var(--s6) 0; }
+/* the legal texts: plain text as its authors set it, in the mono face, one part that scrolls */
+.legalv { display: flex; }
+.legalv pre { flex: 1 1 auto; margin: 0; font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
 dialog.sheet > .buttons { display: block; margin: 0; padding: var(--s3) var(--s6) var(--s4); border-top: 1px solid var(--line); }
 dialog.sheet > .buttons:has(.sheet-actions:empty) { display: none; }
 .sheet-scroll { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }
