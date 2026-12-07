@@ -109,5 +109,7 @@ pub fn ownership(vault: &Path, path: &Path, rel: &str, today: &dyn Fn() -> Optio
         let bytes = std::fs::read(found).map_err(|e| e.to_string())?;
         Ok(Some(vs::py_text(&String::from_utf8_lossy(&bytes))))
     };
-    vs::sync_ownership(&vs::py_text(&text), rel, &people, &subdoc, day)
+    // the hand-written half lives in ownership.json beside the log (System/, or a private folder's own)
+    let store = path.parent().and_then(|d| std::fs::read_to_string(d.join("ownership.json")).ok());
+    vs::sync_ownership(&vs::py_text(&text), rel, &people, &subdoc, day, store.as_deref())
 }

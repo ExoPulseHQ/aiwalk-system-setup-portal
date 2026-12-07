@@ -2225,6 +2225,7 @@ async function loadTeam(viewAs) {
   navLabel(peopleNav, "People", owner && org && org.requests.length ? String(org.requests.length) : null);
   // a guest: no documents to show, the machines are on their own page
   if (guestOnly(s)) {
+    document.querySelectorAll("nav .linux").forEach(b => b.remove());   // the phone and VM pages are the team's tools, not a guest's
     const toMachines = el("button", null, "Go to Machines"); toMachines.onclick = () => go("machines");
     page.replaceChildren(el("h1", null, "Team access"), badge(s),
       el("div", "list").appendChild(kind(item("Machines shared with you", "This account reaches none of the team's documents. The machines an owner let you in to are on the Machines page.", null, toMachines), "server")).parentNode);
