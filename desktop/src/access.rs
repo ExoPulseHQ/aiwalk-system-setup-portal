@@ -149,6 +149,50 @@ pub fn token(host: &str) -> Result<String, String> {
     Ok(jwt.trim().to_string())
 }
 
+/// Whether the team sign-in kept here (the org token, which every machine's token is traded from) is still good.
+fn team_sign_in_alive(now: i64) -> bool {
+    std::fs::read_to_string(dir().join(format!("{}-org-token", team()))).ok().and_then(|t| claims(&t))
+        .is_some_and(|c| c["exp"].as_i64().unwrap_or(0) > now + 60)
+}
+
+/// Whether to ask the person to sign in again now: only when the team sign-in itself has run out (a machine that
+/// does not let this person in must not open a browser), on a computer with a screen, and not within ten minutes of
+/// the last time, so a script that keeps trying ssh opens one page, not twenty.
+fn should_ask(team_alive: bool, has_screen: bool, since_last: Option<Duration>) -> bool {
+    !team_alive && has_screen && since_last.is_none_or(|d| d >= Duration::from_secs(600))
+}
+
+/// The token for a connection ssh is making: the one kept, else the team sign-in traded for a new one without a
+/// word. When the team sign-in has run out too, nobody is in front of the app to see it, so the app says so itself:
+/// a desktop notification, and the browser sign-in opened by a separate process (ssh fails now, it does not wait;
+/// the next connection finds the new sign-in).
+fn token_for_ssh(host: &str) -> Result<String, String> {
+    let host = team_host(host)?;
+    let kept = token(&host);
+    if kept.is_ok() { return kept }
+    if app_info(&host).is_ok_and(|a| exchange(&host, &a).is_ok()) { return token(&host) }
+    let stamp = dir().join("asked-to-sign-in");
+    let since = std::fs::metadata(&stamp).and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok());
+    let screen = !cfg!(all(unix, not(target_os = "macos"))) || ["DISPLAY", "WAYLAND_DISPLAY"].iter().any(|v| std::env::var_os(v).is_some_and(|x| !x.is_empty()));
+    let ran_out = !team_sign_in_alive(now());
+    if should_ask(!ran_out, screen, since) {
+        let _ = std::fs::create_dir_all(dir()).and_then(|_| std::fs::write(&stamp, ""));
+        use std::process::Stdio;   // ssh reads this process's stdout as the connection: nothing started here may write there
+        let text = "Your sign-in to the team's machines has run out. A browser page is open to sign in again; then repeat what you were doing.";
+        // ponytail: Windows gets the browser page with no notification beside it; add a toast if people miss why it opened
+        #[cfg(all(unix, not(target_os = "macos")))]
+        { let _ = crate::cmd("notify-send").args(["-a", "aIwalk System Setup", "Sign in again", text]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
+        #[cfg(target_os = "macos")]
+        { let _ = crate::cmd("osascript").args(["-e", &format!("display notification {text:?} with title \"aIwalk System Setup\" subtitle \"Sign in again\"")]).stdout(Stdio::null()).stderr(Stdio::null()).status(); }
+        if let Ok(exe) = std::env::current_exe() {
+            let _ = crate::cmd(exe).args(["--access-login", enroll()]).stdin(Stdio::null()).stdout(Stdio::null()).stderr(Stdio::null()).spawn();
+        }
+        return Err(text.into())   // what ssh shows in the terminal
+    }
+    if ran_out && screen { return Err("Your sign-in to the team's machines has run out. Sign in on the browser page that opened a few minutes ago, or from aIwalk System Setup.".into()) }
+    kept
+}
+
 // ---------------------------------------------------------------- b. SSH through a WebSocket
 
 /// `aiwalk-setup --ssh-proxy <host>` as ssh's ProxyCommand: the SSH bytes on stdin/stdout travel as binary WebSocket
@@ -159,7 +203,7 @@ pub fn ssh_proxy(host: &str) -> Result<(), String> {
     use std::sync::mpsc::{channel, TryRecvError};
     use tungstenite::{client::IntoClientRequest, stream::MaybeTlsStream, Error, Message};
     let host = team_host(host)?;
-    let token = token(&host)?;
+    let token = token_for_ssh(&host)?;
     let mut req = format!("wss://{host}/").into_client_request().map_err(|e| e.to_string())?;
     req.headers_mut().insert("Cf-Access-Token", token.parse().map_err(|_| "the kept token is not usable")?);
     let (mut ws, _) = tungstenite::connect(req).map_err(|e| match e {
@@ -219,7 +263,7 @@ pub(crate) fn write_private(path: &std::path::Path, data: &[u8]) -> Result<(), S
 /// and reused, as cloudflared does; sshc makes it, so no OpenSSH is needed. Ok((key file, certificate file)).
 pub fn ssh_cert(host: &str) -> Result<(PathBuf, PathBuf), String> {
     let host = team_host(host)?;
-    let token = token(&host)?;
+    let token = token_for_ssh(&host)?;
     let d = dir();
     std::fs::create_dir_all(&d).map_err(|e| e.to_string())?;
     let key = d.join(format!("{host}-cf_key"));
@@ -474,6 +518,15 @@ mod tests {
         let t = std::time::Instant::now();
         assert_eq!(wait_for_transfer("k", t, &|| {}).unwrap_err(), "The sign-in was not finished in time");
         assert!(t.elapsed() < Duration::from_secs(1));
+    }
+
+    #[test]
+    fn asks_to_sign_in_again_only_when_the_team_sign_in_ran_out() {
+        let m = |n: u64| Some(Duration::from_secs(60 * n));
+        assert!(should_ask(false, true, None) && should_ask(false, true, m(10)));
+        assert!(!should_ask(false, true, m(9)), "asked a moment ago");
+        assert!(!should_ask(true, true, None), "the team sign-in is good: this machine does not let the person in");
+        assert!(!should_ask(false, false, None), "no screen to show a browser on");
     }
 
     #[test]
