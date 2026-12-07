@@ -16,6 +16,7 @@
   <button data-page="vm" data-icon="app-window" class="linux">Windows VM <span class="os">Linux</span></button>
   <div class="gap"></div>
   <button data-page="terms" data-icon="scroll-text">Terms</button>
+  <button id="legal" class="legal" data-icon="info">© 2026 aIwalk Co., Ltd.</button>
   <div id="ver"></div>
 </nav>
 <main>
@@ -262,6 +263,26 @@ document.querySelectorAll("nav button").forEach(b => {
   navLabel(b, b.firstChild.textContent.trim(), (b.querySelector(".os") || {}).textContent);
   b.onclick = () => go(b.dataset.page);
 });
+
+// Who holds the copyright, the licence, and the work of others inside the app: one click from every page, as the
+// AGPL asks of a program with an interface. The three texts are the repository's NOTICE, LICENSE and
+// THIRD_PARTY_LICENSES, built into the app (legal.rs).
+let legalTexts = null;
+async function showLegal() {
+  legalTexts = legalTexts || await invoke("legal");
+  const box = el("div", "legalv"), text = el("pre", "sheet-scroll"), acts = el("div", "sheet-actions");
+  text.tabIndex = 0;   // the keyboard scrolls it
+  const show = k => {
+    text.textContent = legalTexts[k]; text.scrollTop = 0;
+    acts.querySelectorAll("button").forEach(b => { b.disabled = b.dataset.k === k; b.setAttribute("aria-pressed", b.dataset.k === k); });   // the one shown is the one that cannot be pressed
+  };
+  [["notice", "Copyright"], ["license", "Licence"], ["third_party", "Other people's work"]].forEach(([k, words]) => {
+    const b = el("button", "small ghost", words); b.dataset.k = k; b.onclick = () => show(k); acts.append(b);
+  });
+  box.append(text); show("notice");
+  return sheet("Copyright and licence", "", box, acts);
+}
+{ const b = document.getElementById("legal"); b.dataset.tip = "Copyright, licence and other people's work"; b.onclick = showLegal; }
 
 // This version, and one button to the newest release when there is one (the bundled gh downloads it).
 async function showVersion() {

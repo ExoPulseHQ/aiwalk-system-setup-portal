@@ -79,16 +79,24 @@ The browser preview shows the phone page with `?os=android`; it refuses every co
 
 Copyright (C) 2026 aIwalk Co., Ltd. (智意行科技股份有限公司)
 
-The copyright in the parts written by eddLai was assigned to aIwalk Co., Ltd. on 2026-12-01. Other contributors keep
-the copyright in what they contributed and license it to the company under `CONTRIBUTING.md`.
+The copyright in what eddLai wrote was assigned to aIwalk Co., Ltd. by an agreement signed on 2026-12-02; what eddLai
+adds after that day is assigned as it is made. Other contributors keep the copyright in what they contributed and
+license it to the company under `CONTRIBUTING.md`.
 
 This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
 Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be
 useful, but without any warranty; see `LICENSE` for the full text.
 
 A use the AGPL does not allow (keeping changes closed, or building it into a closed product or service) needs a
-commercial licence from aIwalk Co., Ltd.; write to info@aiwalkcorp.com. Contributions are accepted under the agreement in
-`CONTRIBUTING.md`.
+commercial licence from aIwalk Co., Ltd.; write to info@aiwalkcorp.com. A commercial licence covers the company's own
+code only: the components of others inside the builds stay under their own licences, and those under the AGPL, the
+GPL, the LGPL or the MPL (the security-key firmware, MinGit, libgit2 and a few Rust libraries among them) are never
+part of it. Contributions are accepted under the agreement in `CONTRIBUTING.md`.
+
+The same statement, with the components of others and where their source is, is the file `NOTICE`; the Rust libraries
+and the text of each of their licences are in `THIRD_PARTY_LICENSES` (written by `python3 desktop/third_party.py`,
+to run again whenever `Cargo.lock` changes). The app shows all three from the copyright line at the foot of its
+sidebar, and `aiwalk-setup --license [text|others|all]` prints them.
 
 Parts that come from other projects keep their own licences, and a commercial licence from aIwalk Co., Ltd. does not
 cover them:

@@ -493,7 +493,9 @@ fn short(h: &str) -> String {
 
 /// sync(): the primary log with its Observed half rebuilt, or None when there is no auto block or nothing changed
 /// beyond the "上次 <date>" line. `text` is the file as Python's text mode reads it; `rel` is its path as printed.
-pub fn sync_ownership(text: &str, rel: &str, people: &[Person], subdoc: SubDoc, today: (i64, i64, i64)) -> Result<Option<String>, String> {
+/// `store` is the ownership.json beside the log, where the plugin keeps the hand-written half: the people declared
+/// on the log come from it when it lists the log, else from the log's own block (a vault not moved yet).
+pub fn sync_ownership(text: &str, rel: &str, people: &[Person], subdoc: SubDoc, today: (i64, i64, i64), store: Option<&str>) -> Result<Option<String>, String> {
     let lines: Vec<&str> = text.split('\n').collect();
     let today_n = days_from_civil(today.0, today.1, today.2);
     let (mut own, mut contrib, mut last, mut recent) =
@@ -536,7 +538,8 @@ pub fn sync_ownership(text: &str, rel: &str, people: &[Person], subdoc: SubDoc, 
     }
     // drift: compare with the people named in the Declared half
     let b0 = lines.iter().position(|l| *l == B0).unwrap_or(lines.len());
-    let declared = declared(&lines[b0..].join("\n"));
+    let name = rel.rsplit(['/', '\\']).next().unwrap_or(rel).trim_end_matches(".md");
+    let declared = store.and_then(|s| store_declared(s, name)).unwrap_or_else(|| declared(&lines[b0..].join("\n")));
     let age = |c: &str| last.get(c).filter(|l| !l.is_empty()).map(|l| today_n - day(l).unwrap());
     let active: BTreeSet<&String> = who.iter().filter(|c| age(c).is_some_and(|a| a <= RECENT_DAYS)).collect();
     let quiet: BTreeSet<&String> = declared.iter().filter(|c| age(c).is_none_or(|a| a > QUIET_DAYS)).collect();
@@ -554,6 +557,12 @@ pub fn sync_ownership(text: &str, rel: &str, people: &[Person], subdoc: SubDoc, 
     // the "上次 <date>" line alone is not a change worth reporting
     let strip = |ls: &[&str]| ls.iter().filter(|l| !l.contains("scripts/sync_ownership.py") && !l.contains("vault sync-ownership")).map(|l| l.to_string()).collect::<Vec<_>>();
     Ok((strip(&new) != strip(&lines)).then(|| new.join("\n")))
+}
+
+/// The codes of the people ownership.json declares on the log `name` ("_Web_Platform"); None when it does not list the log or does not parse.
+pub fn store_declared(store: &str, name: &str) -> Option<BTreeSet<String>> {
+    let v: Value = serde_json::from_str(store).ok()?;
+    Some(v["logs"].get(name)?["people"].as_array()?.iter().filter_map(|p| p["code"].as_str().map(String::from)).collect())
 }
 
 /// `re.findall(r"^- \*\*[^*]*?[（(]([A-Z]{2,3})[)）]\*\*", text, re.M)`
@@ -711,6 +720,11 @@ mod tests {
         assert_eq!(signatures("開發者 Developer：賴宏達（整理）；Y。\n開發者 Developer：。"), ["賴宏達（整理）；Y"]);
         assert!(has_word(&"by Sean.".chars().collect::<Vec<_>>(), "Sean") && !has_word(&"Seanx".chars().collect::<Vec<_>>(), "Sean"));
         assert_eq!(declared("- **賴宏達（EL）** x\n- **潘 (TP)**\n- **x** (SL)**\n"), ["EL", "TP"].map(String::from).into());
+        // a log whose lines moved to ownership.json: its people come from there; a log the file does not list keeps its block
+        let store = r#"{"logs": {"_Web_Platform": {"people": [{"label": "Sean", "code": "SL", "lines": []}, {"label": "Eddie", "code": "EL"}]}}}"#;
+        assert_eq!(store_declared(store, "_Web_Platform"), Some(["EL", "SL"].map(String::from).into()));
+        assert_eq!(store_declared(store, "_Management"), None);
+        assert_eq!(store_declared("not json", "_Web_Platform"), None);
         assert_eq!(short("2026/09/01 標題 Title (X-EL)"), "標題 Title (X-EL)");
     }
 }

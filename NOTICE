@@ -1,0 +1,61 @@
+aIwalk System Setup
+Copyright (C) 2026 aIwalk Co., Ltd. (智意行科技股份有限公司)
+
+Written by eddLai, with contributions from chengloutai and raygur.
+
+The copyright in what eddLai wrote was assigned to aIwalk Co., Ltd. by an agreement signed on 2026-12-02; what eddLai
+adds after that day is assigned as it is made. Other contributors keep the copyright in what they contributed and
+license it to the company under CONTRIBUTING.md.
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General
+Public License, version 3, as published by the Free Software Foundation. It is distributed in the hope that it will be
+useful, but WITHOUT ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR
+PURPOSE. The full text is in the file LICENSE, and in this program under Licence.
+
+The source of every released version is at https://github.com/ExoPulseHQ/aiwalk-system-setup-portal, under the tag
+of that version (the letter v, then the version number).
+
+A use the AGPL does not allow (keeping changes closed, or building it into a closed product or service) needs a
+commercial licence from aIwalk Co., Ltd.; write to info@aiwalkcorp.com. A commercial licence covers the company's own
+code only. The components below belong to others and stay under their own licences; those under the AGPL, the GPL,
+the LGPL or the MPL are never part of a commercial licence.
+
+
+Components that belong to others
+
+Each keeps its own copyright and licence. The Rust libraries are listed one by one, with the text of every licence,
+in the file THIRD_PARTY_LICENSES, and in this program under Other people's work.
+
+pico-fido v8.0 and pico-keys-sdk, the security-key firmware, with our changes (AGPL-3.0)
+    The firmware image is inside every desktop build. Its source, the exact versions and our changes are in
+    desktop/firmware of the repository above; the changes are released under the AGPL-3.0 only.
+
+MinGit 2.56.0, from Git for Windows, with curl, OpenSSL, zlib and others inside (GPL-2.0, and each part's own)
+    A separate program that comes beside the Windows build. Source:
+    https://github.com/git-for-windows/git/releases/tag/v2.56.0.windows.1
+
+libgit2 (GPL-2.0 with a linking exception)
+    Linked into the app through the libgit2-sys Rust library. Source: https://github.com/libgit2/libgit2
+
+cssparser, cssparser-macros, dtoa-short, selectors, option-ext (MPL-2.0)
+    Rust libraries used unchanged. Their source is on https://crates.io under the same names and the versions in
+    Cargo.lock.
+
+The other Rust libraries, Tauri, Tokio, ring, russh, git2, serde among them
+    (MIT, Apache-2.0, BSD, ISC, Zlib, Unicode-3.0, CDLA-Permissive-2.0 and similar)
+
+WebKitGTK, GTK and other system libraries inside the Linux AppImage (LGPL)
+    Shared libraries, which you may replace with your own builds. Source: https://webkitgtk.org and https://gtk.org
+
+pico-sdk 2.1.1 and TinyUSB, used to build the firmware (BSD-3-Clause, MIT)
+
+python-fido2, in lib/fido2 (BSD-2-Clause), and the Public Suffix List inside it (MPL-2.0), used unchanged
+
+Shizuku API and Provider 13.1.5, HiddenApiBypass 6.1, the Gradle Wrapper, AndroidX, Material Components and the
+Kotlin standard library, in the Android app (Apache-2.0)
+
+Shizuku 13.6.0, the app that comes unchanged with every release (Apache-2.0)
+
+IBM Plex Sans and IBM Plex Mono, the fonts (SIL Open Font License 1.1; the fonts are not to be sold by themselves)
+
+Lucide, the icons (ISC, parts MIT)
