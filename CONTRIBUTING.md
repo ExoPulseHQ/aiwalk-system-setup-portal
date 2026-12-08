@@ -12,9 +12,9 @@ By agreeing, you confirm for every contribution you submit to this repository, p
 1. You wrote it, or you otherwise have the right to submit it under these terms. If your employer or school has
    rights in what you write, you have their permission.
 2. You keep the copyright in your contribution.
-3. You grant aIwalk Co., Ltd. (智意行科技股份有限公司) a perpetual, worldwide, non-exclusive, royalty-free, irrevocable
-   licence to reproduce, modify, distribute, publicly transmit and otherwise use your contribution, and to license it
-   to others under any terms, including the AGPL and commercial terms.
+3. You grant aIwalk Co., Ltd. (智意行科技股份有限公司, 統一編號 60331893) a perpetual, worldwide, non-exclusive,
+   royalty-free, irrevocable licence to reproduce, modify, distribute, publicly transmit and otherwise use your
+   contribution, and to license it to others under any terms, including the AGPL and commercial terms.
 4. You grant aIwalk Co., Ltd. and those who receive the software from it a licence under any patent you hold that your
    contribution necessarily infringes.
 5. Your contribution is provided as it is, without warranty.

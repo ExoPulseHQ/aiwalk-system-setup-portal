@@ -267,13 +267,68 @@ document.querySelectorAll("nav button").forEach(b => {
 // Who holds the copyright, the licence, and the work of others inside the app: one click from every page, as the
 // AGPL asks of a program with an interface. The three texts are the repository's NOTICE, LICENSE and
 // THIRD_PARTY_LICENSES, built into the app (legal.rs).
+// The files are wrapped at 120 columns for a text editor and the sheet is narrower, so they are laid out here: our own
+// paragraphs joined again and justified, the libraries as a table, every licence text as its authors set it.
 let legalTexts = null;
+const joinLines = ls => ls.map(l => l.trim()).join(" ");
+function legalDoc(k, s) {
+  const doc = el("div", "legal-doc");
+  if (k === "license") {
+    // the AGPL's own layout, read off its indentation: centred lines are headings, "N. Title." opens a section, "a)" items are
+    // indented under it, and the sample notice in the appendix (indented four) stays as it is to be copied
+    s.replace(/^\n+|\s+$/g, "").split(/\n[ \t]*\n/).forEach((b, i) => {
+      const ls = b.split("\n").filter(l => l.trim()); if (!ls.length) return;
+      const ind = Math.min(...ls.map(l => l.length - l.trimStart().length));
+      if (ind >= 10) { if (i === 0) ls.forEach((l, j) => doc.append(el("p", (j ? "legal-by" : "legal-title") + " centre", l.trim()))); else doc.append(el("h4", "centre", joinLines(ls))); return; }
+      if (ind === 1) { const q = el("p", "legal-by"); ls.forEach((l, j) => { if (j) q.append(el("br")); q.append(l.trim()); }); doc.append(q); return; }   // the FSF's own notice, line by line
+      if (ls.length === 1 && /^\s*\d+\. /.test(ls[0])) { doc.append(el("h4", "", ls[0].trim())); return; }
+      if (ind >= 4 && /^\s*[a-z]\) /.test(ls[0])) { doc.append(el("p", "prose legal-sub", joinLines(ls))); return; }
+      if (ind >= 4) { doc.append(el("pre", "legal-sample", ls.map(l => l.slice(4)).join("\n"))); return; }
+      doc.append(el("p", "prose", joinLines(ls)));
+    });
+    return doc;
+  }
+  if (k === "notice") {
+    // sections are set apart by two empty lines; a later section opens with its heading, then prose (ends with a full stop)
+    // and the components, each a name and, indented under it, what it is
+    s.trim().split(/\n[ \t]*\n[ \t]*\n+/).forEach((sec, si) => sec.split(/\n[ \t]*\n/).forEach((b, bi) => {
+      const ls = b.split("\n").filter(l => l.trim()); if (!ls.length) return;
+      if (si === 0 && bi === 0) { ls.forEach((l, i) => doc.append(el("p", i ? "legal-by" : "legal-title", l.trim()))); return; }
+      if (si > 0 && bi === 0) { doc.append(el("h4", "", joinLines(ls))); return; }
+      const cut = ls.findIndex(l => /^\s/.test(l)), name = joinLines(cut < 0 ? ls : ls.slice(0, cut));
+      if (si === 0 || (cut < 0 && /\.$/.test(name))) { doc.append(el("p", "prose", name)); return; }
+      const item = el("div", "legal-item"); item.append(el("p", "legal-name", name));
+      if (cut > 0) item.append(el("p", "legal-what", joinLines(ls.slice(cut))));
+      doc.append(item);
+    }));
+    return doc;
+  }
+  // third_party: a heading, the list "name version  |  licence  |  source", then each licence text with the libraries it comes with
+  const ls = s.split("\n"), rows = ls.filter(l => l.includes("  |  ")), at = ls.indexOf(rows[rows.length - 1]) + 1;
+  ls.slice(0, ls.indexOf(rows[0])).filter(l => l.trim()).forEach((l, i) => doc.append(el("p", i ? "legal-by" : "legal-title", l.trim())));
+  const t = el("table", "legal-libs"), head = t.createTHead().insertRow(), body = t.createTBody();
+  ["Library", "Version", "Licence", "Source"].forEach(h => head.append(el("th", "", h)));
+  for (const r of rows) {
+    const [nv, lic, src] = r.split("  |  ").map(x => x.trim()), sp = nv.lastIndexOf(" "), tr = body.insertRow();
+    tr.append(el("td", "lib", nv.slice(0, sp)), el("td", "ver", nv.slice(sp + 1)), el("td", "lic", lic), el("td", "src", (src || "").replace(/^https?:\/\//, "")));
+  }
+  doc.append(t);
+  ls.slice(at).join("\n").split(/\n=+\n/).forEach((part, i) => {
+    if (i % 2) { const m = /^This text comes with: ([\s\S]*)$/.exec(part.trim()); const p = el("p", "legal-with");
+      if (m) p.append(el("b", "", "This text comes with: "), m[1]); else p.textContent = part.trim(); doc.append(el("hr"), p); return; }
+    // before the first licence text: "These ship no licence file of their own; ...:" and the libraries meant
+    if (i === 0) { part.trim().split(/\n[ \t]*\n/).forEach(b => { const [first, ...rest] = b.trim().split("\n"); if (!first) return;
+      const p = el("p", "legal-with"); if (/:$/.test(first) && rest.length) p.append(el("b", "", first + " "), joinLines(rest)); else p.textContent = joinLines([first, ...rest]); doc.append(p); }); return; }
+    doc.append(el("pre", "", part.replace(/^\n+|\s+$/g, "")));
+  });
+  return doc;
+}
 async function showLegal() {
   legalTexts = legalTexts || await invoke("legal");
-  const box = el("div", "legalv"), text = el("pre", "sheet-scroll"), acts = el("div", "sheet-actions");
+  const box = el("div", "legalv"), text = el("div", "sheet-scroll"), acts = el("div", "sheet-actions");
   text.tabIndex = 0;   // the keyboard scrolls it
   const show = k => {
-    text.textContent = legalTexts[k]; text.scrollTop = 0;
+    text.replaceChildren(legalDoc(k, legalTexts[k])); text.scrollTop = 0;
     acts.querySelectorAll("button").forEach(b => { b.disabled = b.dataset.k === k; b.setAttribute("aria-pressed", b.dataset.k === k); });   // the one shown is the one that cannot be pressed
   };
   [["notice", "Copyright"], ["license", "Licence"], ["third_party", "Other people's work"]].forEach(([k, words]) => {

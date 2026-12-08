@@ -77,7 +77,7 @@ The browser preview shows the phone page with `?os=android`; it refuses every co
 
 ## Licence
 
-Copyright (C) 2026 aIwalk Co., Ltd. (智意行科技股份有限公司)
+Copyright (C) 2026 aIwalk Co., Ltd. (智意行科技股份有限公司, 統一編號 60331893)
 
 The copyright in what eddLai wrote was assigned to aIwalk Co., Ltd. by an agreement signed on 2026-12-02; what eddLai
 adds after that day is assigned as it is made. Other contributors keep the copyright in what they contributed and
