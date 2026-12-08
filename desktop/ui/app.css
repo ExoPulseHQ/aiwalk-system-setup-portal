@@ -554,9 +554,45 @@ dialog.sheet > h3 { display: flex; align-items: center; justify-content: space-b
 dialog.sheet > p { padding: 0 var(--s6); color: var(--muted); font-size: var(--fs-s); }
 dialog.sheet > p:empty { display: none; }
 dialog.sheet > .getfile, dialog.sheet > .syncv, dialog.sheet > .legalv { flex: 1 1 auto; min-height: 0; padding: var(--s3) var(--s6) 0; }
-/* the legal texts: plain text as its authors set it, in the mono face, one part that scrolls */
+/* the legal texts, one part that scrolls: our own words as justified paragraphs, the libraries as a table, every licence text in
+   the mono face as its authors set it */
 .legalv { display: flex; }
-.legalv pre { flex: 1 1 auto; margin: 0; font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.legalv > .sheet-scroll { flex: 1 1 auto; }
+.legal-doc { padding-bottom: var(--s6); color: var(--ink); font-size: var(--fs-s); line-height: 1.6; }
+.legal-doc p { margin: 0 0 var(--s3); }
+.legal-doc .prose { text-align: justify; overflow-wrap: anywhere; }
+.legal-doc .legal-title { margin: 0; font-size: var(--fs-l); font-weight: 600; line-height: var(--lh-tight); }
+.legal-doc .legal-by { margin: var(--s1) 0 var(--s4); color: var(--muted); }
+.legal-doc h4 { margin: var(--s8) 0 var(--s3); font-size: var(--fs-m); font-weight: 600; }
+.legal-doc .centre { text-align: center; }
+.legal-doc .legal-sub { margin-left: var(--s6); }
+.legal-doc .legal-sample { margin: 0 0 var(--s3); padding: var(--s2) var(--s3); border-left: 2px solid var(--line); color: var(--muted); }
+.legal-item { margin: 0 0 var(--s3); padding-left: var(--s3); border-left: 2px solid var(--line); }
+.legal-item p { margin: 0; }
+.legal-item .legal-name { font-weight: 500; }
+.legal-item .legal-what { color: var(--muted); overflow-wrap: anywhere; }
+.legal-doc pre { margin: 0; font-family: var(--mono); font-size: var(--fs-xs); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.legal-doc hr { margin: var(--s6) 0 var(--s3); border: 0; border-top: 1px solid var(--line); }
+.legal-doc .legal-with { color: var(--muted); font-size: var(--fs-xs); overflow-wrap: anywhere; }
+.legal-doc .legal-with b { color: var(--ink); font-weight: 500; }
+.legal-libs { width: 100%; margin-bottom: var(--s4); border-collapse: collapse; font-size: var(--fs-xs); line-height: 1.45; }
+.legal-libs th { position: sticky; top: 0; background: var(--surface); text-align: left; font-weight: 500; color: var(--muted); padding: var(--s1) var(--s4) var(--s1) 0; border-bottom: 1px solid var(--line); }
+.legal-libs td { padding: 3px var(--s4) 3px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+.legal-libs th:last-child, .legal-libs td:last-child { padding-right: 0; }
+.legal-libs th:not(:last-child) { white-space: nowrap; }
+/* fixed columns, so a few long entries (a version with a build tag, a compound licence) wrap in place instead of widening their column for all 673 rows */
+.legal-libs { table-layout: fixed; }
+.legal-libs th:nth-child(1) { width: 27%; } .legal-libs th:nth-child(2) { width: 13%; } .legal-libs th:nth-child(3) { width: 25%; }
+.legal-libs td { overflow-wrap: anywhere; }
+.legal-libs .ver { font-family: var(--mono); font-variant-numeric: tabular-nums; color: var(--muted); }
+.legal-libs .src { color: var(--muted); }
+/* a phone: each library on two lines, name and version above, licence and source under them */
+@media (max-width: 640px) {
+  .legal-libs thead { display: none; }
+  .legal-libs tr { display: grid; grid-template-columns: auto 1fr; column-gap: var(--s2); padding: var(--s1) 0; border-bottom: 1px solid var(--line); }
+  .legal-libs td { display: block; padding: 0; border: 0; }
+  .legal-libs .lic, .legal-libs .src { grid-column: 1 / -1; }
+}
 dialog.sheet > .buttons { display: block; margin: 0; padding: var(--s3) var(--s6) var(--s4); border-top: 1px solid var(--line); }
 dialog.sheet > .buttons:has(.sheet-actions:empty) { display: none; }
 .sheet-scroll { min-height: 0; overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain; }

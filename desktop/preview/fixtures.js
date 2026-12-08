@@ -134,7 +134,7 @@ window.__fixtures = (scenario, os) => {
   return {
     // app shell
     platform: os, tools: { git: os === "windows" ? "C:\\tools\\git\\cmd\\git.exe" : "/usr/bin/git", os },
-    legal: { notice: "aIwalk System Setup\nCopyright (C) 2026 aIwalk Co., Ltd.\n\nThis program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3. It is distributed WITHOUT ANY WARRANTY.\n\nComponents that belong to others\n\nexample-firmware 1.0 (AGPL-3.0)\n    Its source is in desktop/firmware.",
+    legal: { notice: "aIwalk System Setup\nCopyright (C) 2026 aIwalk Co., Ltd.\n\nThis program is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License, version 3. It is distributed WITHOUT ANY WARRANTY.\n\n\nComponents that belong to others\n\nexample-firmware 1.0 (AGPL-3.0)\n    Its source is in desktop/firmware.",
       license: "GNU AFFERO GENERAL PUBLIC LICENSE\nVersion 3, 19 November 2007\n\n" + "Everyone is permitted to copy and distribute verbatim copies of this license document, but changing it is not allowed.\n\n".repeat(30),
       third_party: "2 libraries\n\nexample-lib 1.2.0  |  MIT OR Apache-2.0  |  https://example.com/example-lib\nother-lib 0.4.1  |  MIT  |  https://example.com/other-lib\n\n" + "Permission is hereby granted, free of charge, to any person obtaining a copy of this software.\n\n".repeat(30) },
     update_state: { current: "1.4.0", latest: "1.5.0", newer: true, can: true }, update_install: ok("Downloaded 1.5.0. The installer is starting."),
